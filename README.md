@@ -130,8 +130,9 @@ the machine's memory or starve the desktop and the other workstreams:
   process in that workstream, not your browser. cccp notifies you at 85%.
 
 When a workstream needs more, `L` in the cockpit (or `cccp limits infra
-boost --for 2h`) raises it to `boost` (45%, four times the CPU share) or
-`max` (50%, above the desktop in CPU), for 1 h by default, 2 h, 8 h or until
+boost --for 2h`) raises it to `boost` (45%, four times the CPU share),
+`max` (50%, above the desktop in CPU) or `huge` (60 GB, `max` with more
+memory than the budget allows), for 1 h by default, 2 h, 8 h or until
 undone; it reverts by itself. `cccp limits` shows every workstream's use and
 limits. Installing it needs no restart: the running tmux server and panes
 are moved. Without a systemd user manager (or cgroups v2) it is off and

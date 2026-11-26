@@ -48,7 +48,7 @@ func TestEffective(t *testing.T) {
 	}
 }
 
-func TestDesiredRaisesTheRootOnlyForMax(t *testing.T) {
+func TestDesiredRaisesTheRootOnlyForMaxAndHuge(t *testing.T) {
 	s := Defaults
 	d := s.Desired([]string{"a", "b"}, map[string]Boost{"a": {Preset: PresetBoost}}, t0)
 	if d[Root] != s.Root || d[SliceFor("a")] != s.Presets[PresetBoost] || d[SliceFor("b")] != s.Presets[PresetNormal] {
@@ -60,6 +60,23 @@ func TestDesiredRaisesTheRootOnlyForMax(t *testing.T) {
 	}
 	if len(d) != 3 {
 		t.Fatalf("units %v", d)
+	}
+	// huge raises A further, over a max elsewhere, whichever comes first.
+	for _, order := range [][]string{{"a", "b"}, {"b", "a"}} {
+		d = s.Desired(order, map[string]Boost{"a": {Preset: PresetHuge}, "b": {Preset: PresetMax}}, t0)
+		if d[Root] != s.RootHuge || d[SliceFor("a")] != s.Presets[PresetHuge] || d[SliceFor("b")] != s.Presets[PresetMax] {
+			t.Fatalf("%v: %+v", order, d)
+		}
+	}
+}
+
+// A under huge holds the huge workstream with room for the rest of tmux.
+func TestHugeFitsInsideA(t *testing.T) {
+	total := int64(86 << 30)
+	ws := LimitBytes(Defaults.Presets[PresetHuge].MemoryMax, total)
+	a := LimitBytes(Defaults.RootHuge.MemoryMax, total)
+	if ws != 60<<30 || a <= ws || a <= LimitBytes(Defaults.RootMax.MemoryMax, total) {
+		t.Fatalf("huge %d, A under huge %d", ws, a)
 	}
 }
 

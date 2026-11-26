@@ -51,10 +51,11 @@ type Config struct {
 // (jail.Defaults), and workstreams' own settings.
 type Jail struct {
 	Enabled bool `toml:"enabled"`
-	// Root and RootMax change A's limits (all of tmux), normally and
-	// while a workstream is at max.
-	Root    jail.Limits `toml:"root"`
-	RootMax jail.Limits `toml:"root_max"`
+	// Root, RootMax and RootHuge change A's limits (all of tmux),
+	// normally, while a workstream is at max, and while one is at huge.
+	Root     jail.Limits `toml:"root"`
+	RootMax  jail.Limits `toml:"root_max"`
+	RootHuge jail.Limits `toml:"root_huge"`
 	// Presets change a preset's limits ([jail.preset.boost]).
 	Presets map[string]jail.Limits `toml:"preset"`
 	// Workstreams set a workstream's normal limits ([[jail.workstream]]).
@@ -74,6 +75,7 @@ func (j Jail) Settings() jail.Settings {
 	s := jail.Settings{
 		Root:        jail.Defaults.Root.Merge(j.Root),
 		RootMax:     jail.Defaults.RootMax.Merge(j.RootMax),
+		RootHuge:    jail.Defaults.RootHuge.Merge(j.RootHuge),
 		Presets:     map[string]jail.Limits{},
 		Workstreams: map[string]jail.WorkstreamSetting{},
 	}
@@ -172,6 +174,9 @@ func (j Jail) validate() error {
 		return err
 	}
 	if err := check("root_max", j.RootMax); err != nil {
+		return err
+	}
+	if err := check("root_huge", j.RootHuge); err != nil {
 		return err
 	}
 	for name, l := range j.Presets {

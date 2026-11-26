@@ -82,13 +82,14 @@ const (
 	PresetNormal = "normal"
 	PresetBoost  = "boost"
 	PresetMax    = "max"
+	PresetHuge   = "huge"
 )
 
 // Presets lists the presets in the order offered.
-var Presets = []string{PresetNormal, PresetBoost, PresetMax}
+var Presets = []string{PresetNormal, PresetBoost, PresetMax, PresetHuge}
 
 // Defaults are the built-in limits (docs/jails.md): A, A while a workstream
-// is at max, and each workstream preset.
+// is at max or huge, and each workstream preset.
 //
 // Memory is budgeted so that everything agents can start fits in RAM at
 // once beside the desktop: A at 50% plus containers (started through
@@ -96,13 +97,21 @@ var Presets = []string{PresetNormal, PresetBoost, PresetMax}
 // step, leaving 25% for the desktop and system (about 23 GB measured in
 // use when a runaway container exhausted memory, 2026-11-12). max raises
 // A's CPU weight, not its memory: more would break the budget.
+//
+// huge is the exception, chosen knowingly for a job that needs it: 60 GB
+// for the workstream, and A raised to hold it with 4 GB for the rest of
+// tmux. While it lasts the budget does not fit (A plus containers can then
+// take more than RAM beside the desktop), so it is for a boost that
+// expires.
 var Defaults = Settings{
-	Root:    Limits{MemoryHigh: "infinity", MemoryMax: "50%", MemorySwapMax: "2G", CPUWeight: 50},
-	RootMax: Limits{MemoryHigh: "infinity", MemoryMax: "50%", MemorySwapMax: "4G", CPUWeight: 200},
+	Root:     Limits{MemoryHigh: "infinity", MemoryMax: "50%", MemorySwapMax: "2G", CPUWeight: 50},
+	RootMax:  Limits{MemoryHigh: "infinity", MemoryMax: "50%", MemorySwapMax: "4G", CPUWeight: 200},
+	RootHuge: Limits{MemoryHigh: "infinity", MemoryMax: "64G", MemorySwapMax: "4G", CPUWeight: 200},
 	Presets: map[string]Limits{
 		PresetNormal: {MemoryHigh: "infinity", MemoryMax: "33%", MemorySwapMax: "1G", CPUWeight: 100, TasksMax: 4096},
 		PresetBoost:  {MemoryHigh: "infinity", MemoryMax: "45%", MemorySwapMax: "2G", CPUWeight: 400, TasksMax: 8192},
 		PresetMax:    {MemoryHigh: "infinity", MemoryMax: "50%", MemorySwapMax: "4G", CPUWeight: 400, TasksMax: 8192},
+		PresetHuge:   {MemoryHigh: "infinity", MemoryMax: "60G", MemorySwapMax: "4G", CPUWeight: 400, TasksMax: 8192},
 	},
 }
 
@@ -118,7 +127,8 @@ const (
 // preset's name, or custom values over normal).
 type Settings struct {
 	Root        Limits
-	RootMax     Limits
+	RootMax     Limits // A while a workstream is at max
+	RootHuge    Limits // A while a workstream is at huge (over max)
 	Presets     map[string]Limits
 	Workstreams map[string]WorkstreamSetting
 }
@@ -183,15 +193,23 @@ func (s Settings) Effective(ws string, boosts map[string]Boost, now time.Time) (
 }
 
 // Desired is every unit's limits: A (raised while any workstream is at
-// max), and each workstream's slice.
+// max, more while one is at huge), and each workstream's slice.
 func (s Settings) Desired(workstreams []string, boosts map[string]Boost, now time.Time) map[string]Limits {
-	out := map[string]Limits{Root: s.Root}
+	out := map[string]Limits{}
+	max, huge := false, false
 	for _, ws := range workstreams {
 		l, preset := s.Effective(ws, boosts, now)
 		out[SliceFor(ws)] = l
-		if preset == PresetMax {
-			out[Root] = s.RootMax
-		}
+		max = max || preset == PresetMax
+		huge = huge || preset == PresetHuge
+	}
+	switch {
+	case huge:
+		out[Root] = s.RootHuge
+	case max:
+		out[Root] = s.RootMax
+	default:
+		out[Root] = s.Root
 	}
 	return out
 }

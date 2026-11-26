@@ -66,10 +66,49 @@ func jailSnap() core.Snapshot {
 	snap.Sessions[0].TmuxSess = "infra"
 	snap.Jail = core.Jail{On: true, MemTotal: 100 << 30,
 		Presets: map[string]jail.Limits{jail.PresetNormal: {MemoryMax: "47%", CPUWeight: 100},
-			jail.PresetBoost: {MemoryMax: "80%", CPUWeight: 400}, jail.PresetMax: {MemoryMax: "90%", CPUWeight: 400}},
+			jail.PresetBoost: {MemoryMax: "80%", CPUWeight: 400}, jail.PresetMax: {MemoryMax: "90%", CPUWeight: 400},
+			jail.PresetHuge: {MemoryMax: "60G", CPUWeight: 400}},
 		Workstreams: []core.JailWorkstream{{Name: "infra", Slice: "cccp-ws-infra.slice", Preset: jail.PresetBoost, Boosted: true,
 			Until: time.Now().Add(47 * time.Minute), Stats: jail.Stats{Memory: 12 << 30, Max: 80 << 30}}}}
 	return snap
+}
+
+// Every boosting preset is offered for 1 h, 2 h, 8 h and until undone.
+func TestLimiterOffersEveryPresetForEachLength(t *testing.T) {
+	j := jailSnap().Jail
+	out := ansi.Strip(newLimiter(j.Workstreams[0], j, 0).view(160, 40))
+	for _, p := range []string{jail.PresetBoost, jail.PresetMax, jail.PresetHuge} {
+		for _, length := range []string{" for 1h ", " for 2h ", " for 8h ", " until undone "} {
+			if !strings.Contains(out, "  "+p+length) {
+				t.Errorf("no %q%q:\n%s", p, length, out)
+			}
+		}
+	}
+	if !strings.Contains(out, "huge for 8h          memory 60.0 GiB") {
+		t.Fatalf("huge's limit:\n%s", out)
+	}
+	if len(limitChoices) != 13 {
+		t.Fatalf("%d choices", len(limitChoices))
+	}
+}
+
+// In a short pane the rows scroll to keep the cursor shown.
+func TestLimiterScrollsToTheCursor(t *testing.T) {
+	j := jailSnap().Jail
+	l := newLimiter(j.Workstreams[0], j, 0)
+	for range len(limitChoices) - 1 {
+		l.update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	}
+	out := ansi.Strip(l.view(120, 8)) // 3 header lines, 5 rows
+	if !strings.Contains(out, "huge until undone") || strings.Contains(out, "  normal") || strings.Contains(out, "max for 8h") {
+		t.Fatalf("last row shown, the first ones scrolled away:\n%s", out)
+	}
+	for range len(limitChoices) - 1 {
+		l.update(tea.KeyPressMsg{Code: 'k', Text: "k"})
+	}
+	if out := ansi.Strip(l.view(120, 8)); !strings.Contains(out, "  normal") || strings.Contains(out, "max for 1h") {
+		t.Fatalf("back at the top:\n%s", out)
+	}
 }
 
 func TestCockpitLimits(t *testing.T) {

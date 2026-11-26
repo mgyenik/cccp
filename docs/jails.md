@@ -92,9 +92,11 @@ Presets (percentages of physical memory; on 86 GB: 33% ≈ 28 GB):
 |---|---|---|---|---|
 | **A** `cccp.slice` | 50% | 2G | 50 (the desktop's apps: 100) | |
 | **A** under `max` | 50% | 4G | 200 | |
+| **A** under `huge` | 64G | 4G | 200 | |
 | workstream `normal` | 33% | 1G | 100 | 4096 |
 | workstream `boost` | 45% | 2G | 400 | 8192 |
 | workstream `max` | 50% | 4G | 400 | 8192 |
+| workstream `huge` | 60G | 4G | 400 | 8192 |
 | containers (`agent-containers.slice`, system) | 25% | 1G | 50 | 8192 |
 
 **The budget.** Everything agents can start must fit in RAM at once beside
@@ -104,6 +106,17 @@ included, during the 2026-11-12 incident (Containers). So `max` raises A's
 CPU weight, not its memory. (These were 80% for A and 90% under `max`
 until then: a `boost` or `max` workstream could exhaust the machine from
 inside the jail.)
+
+**`huge` breaks the budget, knowingly.** It is for a job that needs more
+than `max` (60 GB, an absolute size rather than a share): A is raised to
+64 GB while it lasts, the workstream's 60 GB plus 4 GB for the rest of
+tmux. A (64 GB) plus containers (25%, about 21 GB) is then more than the
+86 GB of RAM beside the desktop's ~23 GB, so a `huge` workstream that fills
+its limit while containers fill theirs pushes the desktop into swap and,
+past that, the kernel's global OOM killer, which may pick anything. Other
+workstreams share the 4 GB left in A while the `huge` one is full. It is
+meant as a boost that expires; it can be set as a workstream's normal in
+the config, at that risk.
 
 `MemoryHigh` is set to `infinity` everywhere (it can still be set in the
 config, for anyone who wants it).
@@ -116,8 +129,9 @@ config, for anyone who wants it).
   instead (Visibility).
 * **CPU weight is relative to siblings.** Among workstreams, `boost` (400)
   gets four times a `normal` one's share when they compete. Against the
-  desktop only A's weight counts, which only `max` raises: `max` lets that
-  workstream (and, while it lasts, A as a whole) outrank the desktop.
+  desktop only A's weight counts, which only `max` and `huge` raise: they
+  let that workstream (and, while it lasts, A as a whole) outrank the
+  desktop.
 * `custom` sets any of these per workstream.
 * Defaults and per-workstream settings are in cccp's config; the presets'
   values can be changed there.
@@ -184,8 +198,9 @@ honours it for these cgroups is untested).
 ## Boosting at runtime
 
 `L` in the cockpit, on any of a workstream's rows (or `cccp limits NAME
-PRESET [--for 2h | --until-undone]`): choose `normal`, `boost` or `max`,
-and for how long (1 h default, 2 h, 8 h, until undone). The daemon applies
+PRESET [--for 2h | --until-undone]`): choose `normal`, `boost`, `max` or
+`huge`, and for how long (1 h default, 2 h, 8 h, until undone; every
+preset offers each). The picker scrolls in a short pane. The daemon applies
 it at once and reverts it when it expires (a timer deadline, like a cache
 expiring). Boosts are the daemon's state, with their expiry, persisted; an
 expired one never comes back, and an "until undone" one is applied again

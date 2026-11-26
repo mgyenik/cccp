@@ -440,7 +440,7 @@ func runLimits(a *app, args []string) error {
 		}
 		return nil
 	}
-	return errors.New("usage: cccp limits | cccp limits WORKSTREAM normal|boost|max [--for 2h | --until-undone]")
+	return errors.New("usage: cccp limits | cccp limits WORKSTREAM normal|boost|max|huge [--for 2h | --until-undone]")
 }
 
 func printLimits(w io.Writer, snap core.Snapshot) {

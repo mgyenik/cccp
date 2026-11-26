@@ -33,7 +33,15 @@ func TestPropertiesEncodeAsSystemctlDoes(t *testing.T) {
 		}
 	}
 	// Every built-in preset encodes.
-	for _, l := range append([]Limits{Defaults.Root, Defaults.RootMax}, Defaults.Presets[PresetNormal], Defaults.Presets[PresetBoost], Defaults.Presets[PresetMax]) {
+	all := []Limits{Defaults.Root, Defaults.RootMax, Defaults.RootHuge}
+	for _, p := range Presets {
+		l, ok := Defaults.Presets[p]
+		if !ok {
+			t.Errorf("preset %q has no default", p)
+		}
+		all = append(all, l)
+	}
+	for _, l := range all {
 		if _, err := Properties(l); err != nil {
 			t.Errorf("%+v: %v", l, err)
 		}

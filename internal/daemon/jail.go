@@ -23,7 +23,7 @@ func boostRequest(r ipc.Request, now time.Time) (machine.SetBoost, error) {
 	case jail.PresetNormal:
 		in.Clear = true
 		return in, nil
-	case jail.PresetBoost, jail.PresetMax:
+	case jail.PresetBoost, jail.PresetMax, jail.PresetHuge:
 	default:
 		return in, fmt.Errorf("limits: preset %q: the presets are %v", r.Value, jail.Presets)
 	}

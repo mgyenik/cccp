@@ -92,7 +92,7 @@ usage:
     cccp notify tmux EVENT tmux hook entry point (called by tmux)
     cccp tmux-focus-since  record when focus reporting started (called by cccp.tmux)
     cccp start             restore the workstreams (after a reboot), attach, open the cockpit
-  cccp limits [WORKSTREAM normal|boost|max [--for 2h|--until-undone]]
+  cccp limits [WORKSTREAM normal|boost|max|huge [--for 2h|--until-undone]]
                          show the workstreams' memory and CPU limits, or boost one
 
   cccp resume-pane       a restored conversation's placeholder (run by cccp start)

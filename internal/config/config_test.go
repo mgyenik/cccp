@@ -47,6 +47,7 @@ func TestJailSection(t *testing.T) {
 	c, err := Parse([]byte(`
 [jail]
 root = { memory_high = "60%" }
+root_huge = { memory_max = "70G" }
 
 [jail.preset.boost]
 cpu_weight = 800
@@ -66,6 +67,9 @@ memory_max = "8G"
 	if s.Root.MemoryHigh != "60%" || s.Root.MemoryMax != jail.Defaults.Root.MemoryMax {
 		t.Fatalf("root merged over the defaults: %+v", s.Root)
 	}
+	if s.RootHuge.MemoryMax != "70G" || s.RootHuge.CPUWeight != jail.Defaults.RootHuge.CPUWeight || s.RootMax != jail.Defaults.RootMax {
+		t.Fatalf("root_huge merged over the defaults: %+v", s.RootHuge)
+	}
 	if b := s.Presets[jail.PresetBoost]; b.CPUWeight != 800 || b.MemoryHigh != jail.Defaults.Presets[jail.PresetBoost].MemoryHigh {
 		t.Fatalf("boost preset: %+v", b)
 	}
@@ -78,6 +82,7 @@ memory_max = "8G"
 	for _, bad := range []string{
 		"[jail.preset.turbo]\ncpu_weight = 1\n",
 		"[jail]\nroot = { memory_high = \"lots\" }\n",
+		"[jail]\nroot_huge = { memory_max = \"lots\" }\n",
 		"[[jail.workstream]]\npreset = \"boost\"\n",
 		"[[jail.workstream]]\nname = \"x\"\npreset = \"turbo\"\n",
 		"[[jail.workstream]]\nname = \"x\"\n[[jail.workstream]]\nname = \"x\"\n",

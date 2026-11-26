@@ -96,11 +96,20 @@ type limitChoice struct {
 	For    time.Duration // 0: until undone (a boost) or none (normal)
 }
 
-var limitChoices = []limitChoice{
-	{jail.PresetNormal, 0},
-	{jail.PresetBoost, time.Hour}, {jail.PresetBoost, 2 * time.Hour}, {jail.PresetBoost, 8 * time.Hour}, {jail.PresetBoost, 0},
-	{jail.PresetMax, time.Hour}, {jail.PresetMax, 2 * time.Hour}, {jail.PresetMax, 0},
-}
+// limitChoices: normal, then each boosting preset for 1 h, 2 h, 8 h and
+// until undone.
+var limitChoices = func() []limitChoice {
+	out := []limitChoice{{jail.PresetNormal, 0}}
+	for _, p := range jail.Presets {
+		if p == jail.PresetNormal {
+			continue
+		}
+		for _, d := range []time.Duration{time.Hour, 2 * time.Hour, 8 * time.Hour, 0} {
+			out = append(out, limitChoice{p, d})
+		}
+	}
+	return out
+}()
 
 func (c limitChoice) label(ws core.JailWorkstream) string {
 	switch {
@@ -168,10 +177,16 @@ func warning(lim jail.Limits, total, memory int64) string {
 func (l *limiter) view(w, h int) string {
 	lines := []string{
 		sTitle.Render(ansi.Truncate(fmt.Sprintf("Limits of workstream %q: using %s now (preset %s).", l.ws.Name, present.Bytes(l.memory), l.ws.Preset), w, "…")),
-		sDim.Render("boost: more memory and CPU than other workstreams · max: also above the desktop"),
+		sDim.Render(ansi.Truncate("boost: more memory and CPU than other workstreams · max: also above the desktop · huge: max with 60 GB, beyond the memory budget", w, "…")),
 		"",
 	}
+	// The rows scroll to keep the cursor in a short pane.
+	rows := max(h-len(lines), 1)
+	first := min(max(l.cursor-rows+1, 0), max(len(limitChoices)-rows, 0))
 	for i, c := range limitChoices {
+		if i < first || i >= first+rows {
+			continue
+		}
 		p := l.limits(c)
 		s := fmt.Sprintf("  %-20s memory %-9s cpu %d", c.label(l.ws), present.Bytes(jail.LimitBytes(p.MemoryMax, l.j.MemTotal)), p.CPUWeight)
 		if warn := warning(p, l.j.MemTotal, l.memory); warn != "" {

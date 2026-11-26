@@ -27,6 +27,9 @@ func TestBoostRequest(t *testing.T) {
 	if in, _ := boostRequest(ipc.Request{Key: "infra", Value: jail.PresetMax}, now); in.For != 0 {
 		t.Fatal("no length: until undone")
 	}
+	if in, err := boostRequest(ipc.Request{Key: "infra", Value: jail.PresetHuge, For: "8h"}, now); err != nil || in.Preset != jail.PresetHuge || in.For != 8*time.Hour {
+		t.Fatalf("huge: %+v %v", in, err)
+	}
 	if in, _ := boostRequest(ipc.Request{Key: "infra", Value: jail.PresetNormal}, now); !in.Clear {
 		t.Fatal("normal ends the boost")
 	}
