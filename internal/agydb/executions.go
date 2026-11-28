@@ -34,8 +34,8 @@ func NewExecutions(dir string) *Executions {
 	return &Executions{Dir: dir, cache: map[string]execEntry{}}
 }
 
-// Last is conversation id's latest finished execution (Known false when
-// there is none, or it cannot be read).
+// Last is conversation id's latest finished execution, and where the one
+// before it ended (Known false when there is none, or it cannot be read).
 func (x *Executions) Last(id string) model.AgyExecution {
 	if id == "" || filepath.Base(id) != id {
 		return model.AgyExecution{}
@@ -68,15 +68,42 @@ func lastExecution(p string) (model.AgyExecution, error) {
 		return model.AgyExecution{}, err
 	}
 	defer db.Close()
-	var blob []byte
-	err = db.QueryRow(`SELECT data FROM executor_metadata ORDER BY idx DESC LIMIT 1`).Scan(&blob)
-	if err == sql.ErrNoRows {
-		return model.AgyExecution{}, nil
-	}
+	// The latest two: where the latest execution began is just after the
+	// one before it ended (model.AgyAutoTurn).
+	q, err := db.Query(`SELECT data FROM executor_metadata ORDER BY idx DESC LIMIT 2`)
 	if err != nil {
 		return model.AgyExecution{}, err
 	}
-	return DecodeExecution(blob), nil
+	defer q.Close()
+	var rows [][]byte
+	for q.Next() {
+		var blob []byte
+		if err := q.Scan(&blob); err != nil {
+			return model.AgyExecution{}, err
+		}
+		rows = append(rows, blob)
+	}
+	if err := q.Err(); err != nil {
+		return model.AgyExecution{}, err
+	}
+	return latestExecution(rows), nil
+}
+
+// latestExecution decodes the latest executor_metadata rows, newest first.
+func latestExecution(rows [][]byte) model.AgyExecution {
+	if len(rows) == 0 {
+		return model.AgyExecution{}
+	}
+	ex := DecodeExecution(rows[0])
+	if !ex.Known {
+		return ex
+	}
+	if len(rows) == 1 {
+		ex.PrevKnown, ex.PrevLastStep = true, -1
+	} else if prev := DecodeExecution(rows[1]); prev.Known {
+		ex.PrevKnown, ex.PrevLastStep = true, prev.LastStep
+	}
+	return ex
 }
 
 // DecodeExecution reads an executor_metadata row: a protobuf message whose

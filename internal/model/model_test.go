@@ -114,3 +114,37 @@ func TestRegistrySessionKind(t *testing.T) {
 		t.Fatal("an SDK process is not a user's session")
 	}
 }
+
+func TestAgyAutoTurn(t *testing.T) {
+	ended := func(last, prev int) AgyExecution {
+		return AgyExecution{Known: true, Reason: AgyNoToolCall, LastStep: last, PrevKnown: true, PrevLastStep: prev}
+	}
+	meta := func(lastStep, lastUser int) AgyMeta {
+		return AgyMeta{LastStepIndex: lastStep, LastUserInputStep: lastUser}
+	}
+	for _, c := range []struct {
+		name string
+		t    AgyMeta
+		ex   AgyExecution
+		want bool
+	}{
+		// The latest execution (steps 41..50) is recorded as ended.
+		{"typed prompt started it", meta(50, 41), ended(50, 40), false},
+		{"user typed into it", meta(50, 45), ended(50, 40), false},
+		{"a delivered message started it", meta(50, 30), ended(50, 40), true},
+		{"a subagent's, no user input ever", meta(50, -1), ended(50, 40), true},
+		{"the first execution", meta(9, 0), ended(9, -1), false},
+		{"the transcript lags its record", meta(48, 30), ended(50, 40), true},
+		// A newer execution (51..) runs, or ended without its row yet.
+		{"newer, started by a message", meta(55, 41), ended(50, 40), true},
+		{"newer, started by the user", meta(55, 51), ended(50, 40), false},
+		// Not known: as a turn the user started.
+		{"no record", meta(50, 30), AgyExecution{}, false},
+		{"previous row unreadable", meta(50, 30), AgyExecution{Known: true, LastStep: 50}, false},
+		{"previous row unreadable, newer one", meta(55, 30), AgyExecution{Known: true, LastStep: 50}, true},
+	} {
+		if got := AgyAutoTurn(c.t, c.ex); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}

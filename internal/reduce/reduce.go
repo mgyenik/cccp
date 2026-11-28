@@ -211,7 +211,12 @@ func applyAgy(s *model.HookState, ev model.Event, fresh bool) {
 		set(s, ev, fresh, model.Working)
 
 	case "PreInvocation":
-		if ev.FirstInvocation && ev.Prompt != "" && !ev.Time.Before(s.LastPromptAt) {
+		// lastUserInput is the user's latest input, whatever started the
+		// execution: one agy starts itself (a background task finished, a
+		// subagent reported) carries the old prompt again, which is not a
+		// new one. A prompt typed again verbatim gets its time from the
+		// transcript.
+		if ev.FirstInvocation && ev.Prompt != "" && ev.Prompt != s.LastPrompt && !ev.Time.Before(s.LastPromptAt) {
 			s.LastPrompt, s.LastPromptAt = ev.Prompt, ev.Time
 		}
 		if set(s, ev, fresh, model.Working) {

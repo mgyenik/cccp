@@ -152,3 +152,13 @@ prompt's hook has arrived and its transcript step has not). An interrupt is
 not a completion (the user was there). This reads undocumented internals:
 if the layout changes, the decoder finds no reason and cccp behaves as
 before.
+
+## Automatic executions and subagents (2026-11-28)
+
+agy runs the agent on its own when a background task finishes or another
+conversation sends a message; a subagent is a conversation of its own,
+run inside its parent's process, so its hooks carry the parent's PID and
+`TMUX_PANE`. The hooks fire as for any execution, and no payload says what
+started one: `PreInvocation`'s `lastUserInput` repeats the user's last
+input. How cccp tells them apart (the execution's first transcript step,
+and agy's `parent_conversation_id`) is in docs/notifications.md, "agy".

@@ -47,7 +47,7 @@ func (r *Reader) Agy(path string) (AgyMeta, error) {
 		return e.meta, nil
 	}
 	if e == nil {
-		e = &agyEntry{}
+		e = &agyEntry{meta: AgyMeta{LastUserInputStep: -1}}
 		r.agy[path] = e
 	}
 	f, err := os.Open(path)
@@ -87,6 +87,7 @@ func (e *agyEntry) parse(buf []byte) {
 		e.meta.PendingTools = false
 		switch s.Type {
 		case "USER_INPUT":
+			e.meta.LastUserInputStep = s.Index
 			if t := agyText(s.Content); t != "" {
 				e.meta.LastPrompt = stripUserRequestTags(t)
 				e.meta.LastPromptAt = s.CreatedAt

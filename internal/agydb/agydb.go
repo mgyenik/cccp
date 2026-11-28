@@ -79,19 +79,30 @@ func read(p string) (map[string]Conversation, error) {
 		return nil, err
 	}
 	defer db.Close()
-	q, err := db.Query(`SELECT conversation_id, title, preview, workspace_uris, last_modified_time FROM conversation_summaries`)
+	// parent_conversation_id names a subagent's parent (agy 1.5.x); a
+	// database without the column has no subagents to tell apart.
+	cols := `conversation_id, title, preview, workspace_uris, last_modified_time`
+	q, err := db.Query(`SELECT ` + cols + `, parent_conversation_id FROM conversation_summaries`)
+	withParent := err == nil
+	if !withParent {
+		q, err = db.Query(`SELECT ` + cols + ` FROM conversation_summaries`)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer q.Close()
 	out := map[string]Conversation{}
 	for q.Next() {
-		var id, title, preview, ws string
+		var id, title, preview, ws, parent string
 		var mod any
-		if err := q.Scan(&id, &title, &preview, &ws, &mod); err != nil {
+		dest := []any{&id, &title, &preview, &ws, &mod}
+		if withParent {
+			dest = append(dest, &parent)
+		}
+		if err := q.Scan(dest...); err != nil {
 			continue
 		}
-		c := Conversation{ID: id, Title: title, Preview: preview, Workspaces: parseWorkspaces(ws)}
+		c := Conversation{ID: id, Title: title, Preview: preview, Workspaces: parseWorkspaces(ws), Parent: parent}
 		c.LastModified = parseTime(mod)
 		out[id] = c
 	}

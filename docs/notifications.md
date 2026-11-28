@@ -76,6 +76,54 @@ BODY`, `not notifying (background work, nothing to do) …`, or `not notifying
 (pane visible) …` (once per state, so every attention state leaves a line)
 (`journalctl --user -u cccp`).
 
+## agy (2026-11-28)
+
+The same complaint from agy sessions: notifications when there was nothing
+to do, nearly always just after the agent finished running something. Over
+three days of the daemon's log, the notifications for one agy session were
+mostly of two kinds, neither the user's turn:
+
+* **Turns agy started itself.** When a background task the agent started
+  (`run_command` sent to the background, `task-NNN`) finishes, or another
+  conversation sends a message, agy runs the agent again on its own. The
+  turn ends with a `Stop` like any other, and cccp treated every agy `Stop`
+  as a turn the user started: "waiting for `task-940` to finish" notified
+  at once. Fixed as for Claude Code: such a turn is an automatic turn
+  (`Session.AutoTurn`), and notifies only on the summary's `act`.
+* **Subagents.** An agy subagent is a conversation of its own that runs
+  inside its parent's agy process, so its hooks carry the parent's process
+  and pane (`TMUX_PANE` is inherited). cccp keeps one session per process,
+  the one with the latest hook event (for `/clear`), so each subagent took
+  the parent's pane over while it ran, the parent was shown closed, and the
+  subagent's `Stop` ("reported to the parent agent") was YOUR TURN in the
+  parent's pane. Its report reaches the parent, which takes it in an
+  automatic turn of its own. Fixed: a subagent (agy's conversation summary
+  names a `parent_conversation_id`) is part of its parent, not a session,
+  as Claude Code's subagents are.
+
+**Telling them apart.** agy's hooks carry no origin (`PreInvocation` has
+`invocationNum` and `initialNumSteps`; its `lastUserInput` is the user's
+last input whatever started the execution, so it also made an automatic
+execution look like a new prompt; fixed). The transcript does: an
+execution the user started begins with a `USER_INPUT` step; one agy started
+begins with the delivered message, a `SYSTEM_MESSAGE` reading `[Message] …
+sender=<conversation>/task-NNN` (a task) or `sender=<conversation>` (a
+conversation). Executions are delimited by agy's `executor_metadata` rows
+(docs/agy-hooks.md, Interrupts): the latest began just after the previous
+row's last step. Over 663 executions of 30 conversations, every one began
+with one of the two: 506 with the user's input, 132 with a task's message,
+25 with a conversation's. In 6 the user typed while it ran; those count as
+the user's (they were there). So an execution is automatic when no step of
+it is a `USER_INPUT` (`model.AgyAutoTurn`). Without agy's record (an older
+agy, an unreadable database) a turn is taken as the user's, and notifies.
+
+The parent link (`parent_conversation_id`, with `nesting_depth` 1 and
+`agent_name` `self` or `research`) matched the transcripts for all 30
+conversations: the 13 with a parent are exactly those whose first step is a
+message from another conversation. The summary table's
+`last_user_input_step_index` disagreed with the transcripts in 6 of 30, so
+cccp reads the user's input from the transcript.
+
 ## Measurement
 
 The verdict is a model's judgment, so it was measured: the 35 automatic

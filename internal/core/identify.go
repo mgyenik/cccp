@@ -79,10 +79,14 @@ func identify(obs Observation) identified {
 		return b
 	}
 
-	// 1. Hook state files. Print-mode runs are automation, not sessions.
+	// 1. Hook state files. Print-mode runs are automation, not sessions;
+	// nor is an agy subagent, whose hooks report its parent's process.
 	for i := range obs.Hooks {
 		h := &obs.Hooks[i]
 		if h.State.SessionID == "" || h.State.Agent == "" || h.State.PrintMode {
+			continue
+		}
+		if h.State.Agent == model.Agy && agySubagent(obs, h.State.SessionID) {
 			continue
 		}
 		get(h.State.Agent, h.State.SessionID).hook = h
@@ -194,6 +198,9 @@ func identify(obs Observation) identified {
 	for i := range obs.Conversations {
 		c := &obs.Conversations[i]
 		if c.SessionID == "" || c.Agent == "" {
+			continue
+		}
+		if c.Agent == model.Agy && agySubagent(obs, c.SessionID) {
 			continue
 		}
 		get(c.Agent, c.SessionID).conv = c
@@ -417,12 +424,24 @@ func matchClaudeTitle(list []ProjectTranscript, title string, taken map[string]b
 	return cs[0].SessionID, note
 }
 
+// agySubagent: agy conversation id was started by another conversation. It
+// is part of that conversation, not a session of its own: it runs inside
+// the parent's agy process (its hooks report the parent's process and
+// pane, and would take them over as the process's latest session), and it
+// reports to the parent, which takes the report in a turn of its own. As
+// with Claude Code's subagents, the parent is the session.
+func agySubagent(obs Observation, id string) bool {
+	c, ok := obs.AgyConversations[id]
+	return ok && c.Parent != ""
+}
+
 // matchAgyConversation picks the newest untaken conversation in the
 // process's directory modified since the process started.
+// A subagent is never a process's own conversation.
 func matchAgyConversation(obs Observation, ap AgentProc, taken map[string]bool) (string, string) {
 	best, bestT := "", time.Time{}
 	for id, c := range obs.AgyConversations {
-		if !containsPath(c.Workspaces, ap.Cwd) || taken[Key(model.Agy, id)] {
+		if !containsPath(c.Workspaces, ap.Cwd) || taken[Key(model.Agy, id)] || c.Parent != "" {
 			continue
 		}
 		if !ap.StartedAt.IsZero() && c.LastModified.Before(ap.StartedAt) {

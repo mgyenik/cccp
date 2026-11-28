@@ -465,6 +465,7 @@ func (c *computation) fillText(s *Session, h *model.HookState, r *model.Registry
 	}
 	if m.hasAgy {
 		am := m.agy
+		s.AutoTurn = model.AgyAutoTurn(am, m.agyExec)
 		s.RecentPrompts = am.RecentPrompts
 		if am.LastPrompt != "" && (s.LastPrompt == "" || am.LastPromptAt.After(s.LastPromptAt)) {
 			s.LastPrompt, s.LastPromptAt = am.LastPrompt, am.LastPromptAt

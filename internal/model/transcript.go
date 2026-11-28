@@ -116,8 +116,13 @@ type AgyMeta struct {
 	LastStepStatus string
 	LastPrompt     string
 	LastPromptAt   time.Time
-	LastMessage    string
-	LastMessageAt  time.Time
+	// LastUserInputStep is the step_index of the last USER_INPUT step (-1:
+	// none). Every step the user types is one; a message agy delivers on
+	// its own (a finished background task, a subagent's report) is a
+	// SYSTEM_MESSAGE.
+	LastUserInputStep int
+	LastMessage       string
+	LastMessageAt     time.Time
 	// PendingTools is true when the last planner response requested tools
 	// and no later step exists.
 	PendingTools  bool

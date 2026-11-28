@@ -105,8 +105,9 @@ type Session struct {
 	// SummaryVerdict its VerdictAct / VerdictWait.
 	Summary        string `json:"summary,omitempty"`
 	SummaryVerdict string `json:"summary_verdict,omitempty"`
-	// AutoTurn: the last turn was started by Claude Code on a background
-	// task's or subagent's report, not by the user.
+	// AutoTurn: the last turn was started by the agent on a background
+	// task's or subagent's report, not by the user (Claude Code: the
+	// transcript's turn origin; agy: model.AgyAutoTurn).
 	AutoTurn bool `json:"auto_turn,omitempty"`
 	// BackgroundShell: the turn is over but a background shell command the
 	// session started still runs (Claude Code's registry status "shell").

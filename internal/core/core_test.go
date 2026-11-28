@@ -562,6 +562,8 @@ func unmanagedAgyObs() Observation {
 			"conv-new":   {ID: "conv-new", Title: "New", Workspaces: []string{"/w"}, LastModified: at(40)},
 			"conv-other": {ID: "conv-other", Workspaces: []string{"/elsewhere"}, LastModified: at(50)},
 			"conv-stale": {ID: "conv-stale", Workspaces: []string{"/w"}, LastModified: at(-10)},
+			// The newest, but a subagent: never a process's own conversation.
+			"conv-sub": {ID: "conv-sub", Workspaces: []string{"/w"}, LastModified: at(45), Parent: "conv-new"},
 		},
 	}
 }
@@ -1402,6 +1404,69 @@ func TestAgyInterruptEndsTheTurnWithoutAHook(t *testing.T) {
 	snap, _ = compute(o, &mem, at(200))
 	if s := find(t, snap, "agy:a1"); s.Activity != model.Working {
 		t.Fatalf("no record: %+v", s)
+	}
+}
+
+// agy subagents run inside their parent's process: their hooks report the
+// parent's process and pane. The parent stays the pane's session, and a
+// subagent finishing is not a turn of the user's.
+func TestAgySubagentDoesNotTakeOverItsParentsPane(t *testing.T) {
+	agyHook := func(sid string, sec int) HookRecord {
+		return hookRec(sid, 42, true, func(s *model.HookState) {
+			s.Agent, s.Pane, s.Cwd = model.Agy, "%3", "/w"
+			s.Activity, s.ActivityAt, s.LastEventAt, s.TurnEndedAt, s.StartedAt = model.Idle, at(sec), at(sec), at(sec), at(1)
+		})
+	}
+	obs := Observation{
+		Hooks:  []HookRecord{agyHook("p1", 50), agyHook("s1", 60)}, // the subagent's Stop is the latest event
+		Agents: []AgentProc{{PID: 42, Start: 100, StartedAt: at(0), Agent: model.Agy, Pane: "%3", Cwd: "/w", Cmdline: []string{"agy"}}},
+		Tmux: TmuxView{OK: true, Panes: []model.TmuxPane{pane("%3", "@7", 2), pane("%9", "@8", 3)},
+			Clients: []model.TmuxClient{reporting("c", "%9", true)}},
+		AgyConversations: map[string]model.AgyConversation{
+			"p1": {ID: "p1", Title: "Review", Workspaces: []string{"/w"}, LastModified: at(50)},
+			"s1": {ID: "s1", Workspaces: []string{"/w"}, LastModified: at(60), Parent: "p1"},
+		},
+		Conversations: []Conversation{conv(model.Agy, "s1", 60)},
+	}
+	if needs := Plan(obs); len(needs.Agy) != 1 || needs.Agy[0].ConversationID != "p1" {
+		t.Fatalf("needs %+v", needs.Agy)
+	}
+	snap, _ := compute(obs, nil, at(70))
+	absent(t, snap, "agy:s1")
+	if p := find(t, snap, "agy:p1"); !p.Alive || p.Pane != "%3" || p.Group != GroupYourTurn {
+		t.Fatalf("parent: %+v", p)
+	}
+}
+
+// A turn agy started itself (a background task finished, or a subagent
+// reported) is an automatic turn, like Claude Code's: its notification
+// waits for the summary's verdict.
+func TestAgyTurnStartedByAMessageIsAutomatic(t *testing.T) {
+	obs := func(lastUser int) Observation {
+		return Observation{
+			Hooks: []HookRecord{hookRec("a1", 42, true, func(s *model.HookState) {
+				s.Agent, s.Pane = model.Agy, "%3"
+				s.Activity, s.ActivityAt, s.LastEventAt, s.TurnEndedAt, s.StartedAt = model.Idle, at(100), at(100), at(100), at(1)
+				s.LastPrompt, s.LastPromptAt, s.LastMessage = "run the benchmarks", at(20), "task-895 finished; waiting for task-940."
+			})},
+			Tmux: TmuxView{OK: true, Panes: []model.TmuxPane{pane("%3", "@7", 2), pane("%9", "@8", 3)},
+				Clients: []model.TmuxClient{reporting("c", "%9", true)}},
+			// Executions: ..40, then 41..50, the latest.
+			AgyTranscripts: map[string]AgyTranscript{"a1": {Path: "/t", Meta: model.AgyMeta{LastStepIndex: 50, LastUserInputStep: lastUser},
+				Exec: model.AgyExecution{Known: true, Reason: model.AgyNoToolCall, LastStep: 50, PrevKnown: true, PrevLastStep: 40}}},
+		}
+	}
+	snap, _ := compute(obs(12), nil, at(105))
+	s := find(t, snap, "agy:a1")
+	if s.Group != GroupYourTurn || !s.AutoTurn || !s.Background() {
+		t.Fatalf("started by a message: %+v", s)
+	}
+	if in, _ := SummaryInput(s); !strings.Contains(in, "not started by the user") || strings.Contains(in, "run the benchmarks") {
+		t.Fatalf("summary input:\n%s", in)
+	}
+	snap, _ = compute(obs(41), nil, at(105))
+	if s := find(t, snap, "agy:a1"); s.Group != GroupYourTurn || s.AutoTurn {
+		t.Fatalf("started by the user: %+v", s)
 	}
 }
 

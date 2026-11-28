@@ -37,6 +37,25 @@ func TestDecodeExecution(t *testing.T) {
 	}
 }
 
+func TestLatestExecution(t *testing.T) {
+	first := []byte{0x08, 0x04, 0x10, 0x01, 0x18, 0x03}
+	if got := latestExecution([][]byte{first}); !got.Known || got.LastStep != 3 || !got.PrevKnown || got.PrevLastStep != -1 {
+		t.Fatalf("the only execution: %+v", got)
+	}
+	if got := latestExecution([][]byte{canceledRow, first}); got.LastStep != 690 || !got.PrevKnown || got.PrevLastStep != 3 {
+		t.Fatalf("two: %+v", got)
+	}
+	if got := latestExecution([][]byte{canceledRow, {0x0a, 0x01, 'x'}}); !got.Known || got.PrevKnown {
+		t.Fatalf("previous row unreadable: %+v", got)
+	}
+	if got := latestExecution([][]byte{{0x0a, 0x01, 'x'}, first}); got.Known || got.PrevKnown {
+		t.Fatalf("latest row unreadable: %+v", got)
+	}
+	if got := latestExecution(nil); got.Known {
+		t.Fatalf("none: %+v", got)
+	}
+}
+
 func TestExecutionsReadsTheLatestRow(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "c1.db")
@@ -61,7 +80,7 @@ func TestExecutionsReadsTheLatestRow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := x.Last("c1"); got.Reason != model.AgyUserCanceled || got.LastStep != 690 {
+	if got := x.Last("c1"); got.Reason != model.AgyUserCanceled || got.LastStep != 690 || !got.PrevKnown || got.PrevLastStep != 3 {
 		t.Fatalf("latest: %+v", got)
 	}
 	for _, id := range []string{"missing", ""} {

@@ -179,6 +179,21 @@ func TestAgyTurn(t *testing.T) {
 	}
 }
 
+// An execution agy starts itself (a background task finished) reports the
+// user's last input again: not a new prompt.
+func TestAgyRepeatedLastUserInputIsNotANewPrompt(t *testing.T) {
+	first := func(e *model.Event) { e.FirstInvocation = true; e.Prompt = "run the benchmarks" }
+	s := run(ag("PreInvocation", 10, first), ag("Stop", 20))
+	s = Apply(s, ag("PreInvocation", 300, first))
+	if s.LastPrompt != "run the benchmarks" || !s.LastPromptAt.Equal(at(10)) {
+		t.Fatalf("%q at %v", s.LastPrompt, s.LastPromptAt)
+	}
+	s = Apply(s, ag("PreInvocation", 400, func(e *model.Event) { e.FirstInvocation = true; e.Prompt = "now the big board" }))
+	if s.LastPrompt != "now the big board" || !s.LastPromptAt.Equal(at(400)) {
+		t.Fatalf("a new prompt: %q at %v", s.LastPrompt, s.LastPromptAt)
+	}
+}
+
 func TestAgyCancelIsNotACompletion(t *testing.T) {
 	s := run(ag("PreInvocation", 1), ag("Stop", 2, func(e *model.Event) { e.TerminationCause = "USER_CANCELED" }))
 	if s.Activity != model.Idle || !s.TurnEndedAt.IsZero() {
