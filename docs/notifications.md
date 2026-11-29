@@ -124,6 +124,33 @@ message from another conversation. The summary table's
 `last_user_input_step_index` disagreed with the transcripts in 6 of 30, so
 cccp reads the user's input from the transcript.
 
+### Round two (2026-11-29)
+
+After that fix, six agy notifications in a day: three were real (a
+question, "awaiting your review", a decision), three were not:
+
+* **A turn the user started that ended with background work running**
+  ("kicked off the sweep … waiting for those to report back"). For Claude
+  Code this is the background shell rule above; agy had none. agy keeps
+  `not_fully_idle` in its conversation summary while a background command
+  or a subagent the conversation started still runs (docs/agy-hooks.md,
+  "Run status"); cccp now reads it as `Session.BackgroundShell`, shown as
+  `background work · …` in WORKING on `wait`.
+* **A summary with no verdict.** The summarizer once answered with a
+  sentence about the assistant's message ("The assistant's last message
+  says it's running measurements and waiting …"), and the line with the
+  verdict, if any, after it. cccp read only the first line, found no
+  verdict, and notified. It now takes the last line that ends with a
+  verdict, and logs a live summary that has none (`summary for KEY has no
+  verdict: …`), with the reply. The same input, run 24 times through cccp's
+  summarizer command, gave a one-line `[wait]` every time: the miss is
+  rare, and cccp does not record the replies it gets, so its form is
+  inferred from what was stored.
+* **The same turn, notified again 27 s later**, mid-execution: the next
+  execution's first model call ran for 56 s, and cccp, deciding from the
+  transcript whether one ran, took it for over after 10 s quiet. It now
+  asks agy's run status (docs/agy-hooks.md).
+
 ## Measurement
 
 The verdict is a model's judgment, so it was measured: the 35 automatic

@@ -153,7 +153,8 @@ something for you to do (a question, a decision, something ready to try);
 progress reports stay in the cockpit as YOUR TURN without a notification.
 A turn that ends with a background shell still running (a build, a test
 run) is judged the same way and shows under WORKING as `background shell`
-until there is something for you.
+until there is something for you; for agy, any background work (a command
+or a subagent), shown as `background work`.
 Without summaries (`summaries = "off"`, or on battery with `"ac"`) every
 turn end notifies. Details and measurements:
 [docs/notifications.md](docs/notifications.md).

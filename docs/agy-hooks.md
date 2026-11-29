@@ -153,6 +153,14 @@ not a completion (the user was there). This reads undocumented internals:
 if the layout changes, the decoder finds no reason and cccp behaves as
 before.
 
+**Replaced 2026-11-29** by agy's own status (next section): the rule above
+ended a running turn. An execution agy started itself (a finished task's
+message) began with a 56 s model call; its first step was not in the
+transcript 10 s after its `PreInvocation`, so the transcript and the record
+of the previous execution said "over", the session went back to YOUR TURN
+mid-execution, and notified. The record still says whether the ended
+execution was an interrupt.
+
 ## Automatic executions and subagents (2026-11-28)
 
 agy runs the agent on its own when a background task finishes or another
@@ -162,3 +170,32 @@ run inside its parent's process, so its hooks carry the parent's PID and
 started one: `PreInvocation`'s `lastUserInput` repeats the user's last
 input. How cccp tells them apart (the execution's first transcript step,
 and agy's `parent_conversation_id`) is in docs/notifications.md, "agy".
+
+## Run status and background work (2026-11-29)
+
+Measured on 1.5.19 in a scratch workspace with a hook logging every event
+and the summary table sampled every 0.3 s: one turn that started a
+background `sleep 25`, one that started a subagent (which ran a `sleep`
+itself).
+
+* `conversation_summaries.status` is `CASCADE_RUN_STATUS_RUNNING` while an
+  execution runs and `..._IDLE` at the prompt, written within a fraction of
+  a second of each change (RUNNING before the execution's first
+  `PreInvocation`). Between two executions it can read IDLE for under a
+  second. cccp ends a turn the hooks call working when agy says IDLE and
+  the hooks have been quiet for 10 s, and while agy says RUNNING with the
+  hooks quiet, checks again every 10 s (an interrupt runs no hook). Without
+  the column (or with a status cccp does not know) the hooks decide.
+* `not_fully_idle` is 1 while background work the conversation started
+  runs: the parent read IDLE with `not_fully_idle` 1 for the 26 s its
+  subagent ran, and 0 once everything was done. The `Stop` hook's
+  `fullyIdle` agreed (false with the `sleep` or the subagent still running,
+  true after), but it is the state at that moment; the table is kept
+  current. cccp treats it as Claude Code's background shell
+  (docs/notifications.md).
+* `PreInvocation`'s `initialNumSteps` is not where an execution begins in
+  the transcript: 1 for a typed prompt's (its USER_INPUT is step 0), 4 for
+  one started by a task's message that is step 4, and 0 for a subagent's
+  first. cccp does not use it.
+* A background task's end fires a late `PostToolUse` (the `run_command`
+  step's index), then the automatic execution's `PreInvocation`.

@@ -1337,11 +1337,11 @@ func TestBackgroundShell(t *testing.T) {
 	}
 }
 
-// An interrupted agy turn: no Stop hook (agy runs none on an interrupt),
-// but agy's database records the execution's end, and the transcript has
-// nothing after it.
+// agy runs no hook when the user interrupts a turn; agy's own status says
+// whether the conversation runs, and its record of the ended execution
+// says it was an interrupt.
 func TestAgyInterruptEndsTheTurnWithoutAHook(t *testing.T) {
-	obs := func(lastStep int) Observation {
+	obs := func(status string, lastStep int) Observation {
 		return Observation{
 			Hooks: []HookRecord{hookRec("a1", 42, true, func(s *model.HookState) {
 				s.Agent, s.Pane = model.Agy, "%3"
@@ -1351,18 +1351,19 @@ func TestAgyInterruptEndsTheTurnWithoutAHook(t *testing.T) {
 			})},
 			Tmux: TmuxView{OK: true, Panes: []model.TmuxPane{pane("%3", "@7", 2), pane("%9", "@8", 3)},
 				Clients: []model.TmuxClient{reporting("c", "%9", true)}},
+			AgyConversations: map[string]model.AgyConversation{"a1": {ID: "a1", Status: status}},
 			AgyTranscripts: map[string]AgyTranscript{"a1": {Path: "/t", Meta: model.AgyMeta{LastStepIndex: lastStep, LastStepAt: at(99)},
 				Exec: model.AgyExecution{Known: true, Reason: model.AgyUserCanceled, LastStep: 690}}},
 		}
 	}
 	// Within AgySettle of the last hook: still working, recheck when settled.
-	snap, mem := compute(obs(690), nil, at(105))
+	snap, mem := compute(obs(model.AgyStatusIdle, 690), nil, at(105))
 	s := find(t, snap, "agy:a1")
 	if s.Activity != model.Working || !s.RecheckAt.Equal(at(100).Add(AgySettle)) || !NextDeadline(snap).Equal(s.RecheckAt) {
 		t.Fatalf("settling: %+v", s)
 	}
-	// Settled: the turn is over; an interrupt is not a completion.
-	snap, _ = compute(obs(690), &mem, at(111))
+	// Settled and idle: the turn is over; an interrupt is not a completion.
+	snap, _ = compute(obs(model.AgyStatusIdle, 690), &mem, at(111))
 	s = find(t, snap, "agy:a1")
 	if s.Activity != model.Idle || s.Group == GroupYourTurn || s.Tool != "" || !s.ActivitySince.Equal(at(100)) || !s.RecheckAt.IsZero() {
 		t.Fatalf("settled: %+v", s)
@@ -1370,40 +1371,87 @@ func TestAgyInterruptEndsTheTurnWithoutAHook(t *testing.T) {
 	if len(s.Notes) != 1 || s.Notes[0] != "interrupted" {
 		t.Fatalf("notes %v", s.Notes)
 	}
-	// A step after the execution's last: a new execution runs.
-	snap, _ = compute(obs(691), &mem, at(200))
-	if s := find(t, snap, "agy:a1"); s.Activity != model.Working {
-		t.Fatalf("a new execution: %+v", s)
+	// Running, though the transcript has no step after the ended execution
+	// (a new execution's first model call, its first step not yet
+	// written): working, and checked again while the hooks are quiet.
+	snap, _ = compute(obs(model.AgyStatusRunning, 690), &mem, at(170))
+	if s := find(t, snap, "agy:a1"); s.Activity != model.Working || !s.RecheckAt.Equal(at(170).Add(AgySettle)) {
+		t.Fatalf("running: %+v", s)
 	}
 	// A normal end the hooks already reported, then a background task's
-	// late PostToolUse (working again): over, and not "interrupted".
-	o := obs(690)
+	// late PostToolUse (working again), and agy idle: over, not
+	// "interrupted".
+	o := obs(model.AgyStatusIdle, 690)
 	o.AgyTranscripts["a1"] = AgyTranscript{Path: "/t", Meta: model.AgyMeta{LastStepIndex: 690},
 		Exec: model.AgyExecution{Known: true, Reason: model.AgyNoToolCall, LastStep: 690}}
 	snap, _ = compute(o, &mem, at(200))
 	if s := find(t, snap, "agy:a1"); s.Activity != model.Idle || len(s.Notes) != 0 {
 		t.Fatalf("late PostToolUse: %+v", s)
 	}
+	// A canceled execution with a later step (an execution since): over,
+	// but that interrupt is not this one's.
+	snap, _ = compute(obs(model.AgyStatusIdle, 700), &mem, at(200))
+	if s := find(t, snap, "agy:a1"); s.Activity != model.Idle || len(s.Notes) != 0 {
+		t.Fatalf("an older interrupt: %+v", s)
+	}
 	// Only a turn the hooks call working: an error stays an error.
-	o = obs(690)
+	o = obs(model.AgyStatusIdle, 690)
 	o.Hooks[0].State.Activity = model.Errored
 	snap, _ = compute(o, &mem, at(200))
 	if s := find(t, snap, "agy:a1"); s.Activity != model.Errored {
 		t.Fatalf("errored: %+v", s)
 	}
-	// No record, with an empty transcript: as before.
-	o = obs(0)
-	o.AgyTranscripts["a1"] = AgyTranscript{Path: "/t"}
-	snap, _ = compute(o, &mem, at(200))
-	if s := find(t, snap, "agy:a1"); s.Activity != model.Working {
-		t.Fatalf("no record, no steps: %+v", s)
+	// No status (an older agy, or no row): the hooks decide, as before.
+	for _, o := range []Observation{obs("", 690), obs("CASCADE_RUN_STATUS_SOMETHING_NEW", 690)} {
+		snap, _ = compute(o, &mem, at(200))
+		if s := find(t, snap, "agy:a1"); s.Activity != model.Working {
+			t.Fatalf("no status: %+v", s)
+		}
 	}
-	// No record (an older agy, or unreadable): as before.
-	o = obs(690)
-	o.AgyTranscripts["a1"] = AgyTranscript{Path: "/t", Meta: model.AgyMeta{LastStepIndex: 690}}
+	o = obs(model.AgyStatusIdle, 690)
+	delete(o.AgyConversations, "a1")
 	snap, _ = compute(o, &mem, at(200))
 	if s := find(t, snap, "agy:a1"); s.Activity != model.Working {
-		t.Fatalf("no record: %+v", s)
+		t.Fatalf("no row: %+v", s)
+	}
+}
+
+// Background work an agy turn left running (a command, a subagent) is
+// agy's not_fully_idle: like Claude Code's background shell, the turn's
+// notification waits for its summary, and on "wait" it stays WORKING.
+func TestAgyBackgroundWorkIsABackgroundShell(t *testing.T) {
+	obs := func(notIdle bool) Observation {
+		return Observation{
+			Hooks: []HookRecord{hookRec("a1", 42, true, func(s *model.HookState) {
+				s.Agent, s.Pane = model.Agy, "%3"
+				s.Activity, s.ActivityAt, s.LastEventAt, s.TurnEndedAt, s.StartedAt = model.Idle, at(100), at(100), at(100), at(1)
+				s.LastPrompt, s.LastPromptAt, s.LastMessage = "run the sweep", at(20), "Kicked off the sweep; waiting for it."
+			})},
+			Tmux: TmuxView{OK: true, Panes: []model.TmuxPane{pane("%3", "@7", 2), pane("%9", "@8", 3)},
+				Clients: []model.TmuxClient{reporting("c", "%9", true)}},
+			AgyConversations: map[string]model.AgyConversation{"a1": {ID: "a1", Status: model.AgyStatusIdle, NotFullyIdle: notIdle}},
+			AgyTranscripts:   map[string]AgyTranscript{"a1": {Path: "/t", Meta: model.AgyMeta{LastStepIndex: 5, LastUserInputStep: 0}}},
+		}
+	}
+	snap, _ := compute(obs(true), nil, at(105))
+	s := find(t, snap, "agy:a1")
+	if s.Group != GroupYourTurn || !s.BackgroundShell || s.AutoTurn || !s.Background() {
+		t.Fatalf("background work: %+v", s)
+	}
+	if in, _ := SummaryInput(s); !strings.Contains(in, "Background work the assistant started is still running") {
+		t.Fatalf("summary input:\n%s", in)
+	}
+	mem := NewMemory()
+	mem.Initialized = true
+	_, hash := SummaryInput(s)
+	mem.Summaries["agy:a1"] = SummaryRecord{InputHash: hash, Text: "Sweep running", Verdict: VerdictWait}
+	snap, _ = compute(obs(true), &mem, at(106))
+	if s := find(t, snap, "agy:a1"); s.Group != GroupWorking {
+		t.Fatalf("on wait: %+v", s)
+	}
+	snap, _ = compute(obs(false), nil, at(105))
+	if s := find(t, snap, "agy:a1"); s.BackgroundShell || s.Background() {
+		t.Fatalf("fully idle: %+v", s)
 	}
 }
 

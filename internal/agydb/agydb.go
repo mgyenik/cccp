@@ -79,34 +79,76 @@ func read(p string) (map[string]Conversation, error) {
 		return nil, err
 	}
 	defer db.Close()
-	// parent_conversation_id names a subagent's parent (agy 1.5.x); a
-	// database without the column has no subagents to tell apart.
-	cols := `conversation_id, title, preview, workspace_uris, last_modified_time`
-	q, err := db.Query(`SELECT ` + cols + `, parent_conversation_id FROM conversation_summaries`)
-	withParent := err == nil
-	if !withParent {
-		q, err = db.Query(`SELECT ` + cols + ` FROM conversation_summaries`)
+	// Columns a database may lack (an older agy): parent_conversation_id
+	// (a subagent's parent), status and not_fully_idle (whether it runs
+	// and has background work, model.AgyConversation). Without them
+	// there is nothing to tell apart.
+	have := map[string]bool{}
+	names, err := db.Query(`SELECT name FROM pragma_table_info('conversation_summaries')`)
+	if err != nil {
+		return nil, err
 	}
+	for names.Next() {
+		var n string
+		if names.Scan(&n) == nil {
+			have[n] = true
+		}
+	}
+	names.Close()
+	cols := `conversation_id, title, preview, workspace_uris, last_modified_time`
+	for _, c := range optionalColumns {
+		if have[c] {
+			cols += ", " + c
+		} else {
+			cols += ", NULL"
+		}
+	}
+	q, err := db.Query(`SELECT ` + cols + ` FROM conversation_summaries`)
 	if err != nil {
 		return nil, err
 	}
 	defer q.Close()
 	out := map[string]Conversation{}
 	for q.Next() {
-		var id, title, preview, ws, parent string
-		var mod any
-		dest := []any{&id, &title, &preview, &ws, &mod}
-		if withParent {
-			dest = append(dest, &parent)
-		}
-		if err := q.Scan(dest...); err != nil {
+		var id, title, preview, ws string
+		var mod, parent, status, notIdle any
+		if err := q.Scan(&id, &title, &preview, &ws, &mod, &parent, &status, &notIdle); err != nil {
 			continue
 		}
-		c := Conversation{ID: id, Title: title, Preview: preview, Workspaces: parseWorkspaces(ws), Parent: parent}
+		c := Conversation{ID: id, Title: title, Preview: preview, Workspaces: parseWorkspaces(ws),
+			Parent: text(parent), Status: text(status), NotFullyIdle: truthy(notIdle)}
 		c.LastModified = parseTime(mod)
 		out[id] = c
 	}
 	return out, q.Err()
+}
+
+// optionalColumns are read when the table has them, in this order.
+var optionalColumns = []string{"parent_conversation_id", "status", "not_fully_idle"}
+
+func text(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	}
+	return ""
+}
+
+// truthy reads a SQLite numeric boolean (agy stores 0 and 1).
+func truthy(v any) bool {
+	switch t := v.(type) {
+	case int64:
+		return t != 0
+	case bool:
+		return t
+	case float64:
+		return t != 0
+	case string:
+		return t == "1" || strings.EqualFold(t, "true")
+	}
+	return false
 }
 
 // parseWorkspaces parses the JSON-ish list of file:// URIs.

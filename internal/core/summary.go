@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	"cccp/internal/model"
 )
 
 // Summary verdicts: what a live session's summary says the user has to do
@@ -42,7 +44,10 @@ func SummaryInput(s Session) (input, hash string) {
 	} else {
 		b.WriteString("User's last prompt:\n" + tail(s.LastPrompt, 1500) + "\n")
 	}
-	if s.BackgroundShell {
+	switch {
+	case s.BackgroundShell && s.Agent == model.Agy:
+		b.WriteString("Background work the assistant started is still running (a command such as a build, a test run or a server left running for the user, or a subagent).\n")
+	case s.BackgroundShell:
 		b.WriteString("A background shell command the assistant started is still running (a build, a test run, or a server left running for the user).\n")
 	}
 	b.WriteString("Assistant's last message:\n" + tail(s.LastMessage, 6000) + "\n")

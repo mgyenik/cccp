@@ -14,6 +14,33 @@ type AgyConversation struct {
 	// subagent runs inside its parent's agy process, so its hooks report
 	// the parent's process and pane, and its reports go to the parent.
 	Parent string
+	// Status is agy's run status of the conversation, kept current while
+	// it runs: CASCADE_RUN_STATUS_RUNNING during an execution, ..._IDLE at
+	// the prompt ("" when the table has no such column).
+	Status string
+	// NotFullyIdle: background work the conversation started (a
+	// background command, a subagent) still runs (not_fully_idle; the
+	// Stop hook's fullyIdle, kept current).
+	NotFullyIdle bool
+}
+
+// agy's conversation run statuses (conversation_summaries.status).
+const (
+	AgyStatusRunning = "CASCADE_RUN_STATUS_RUNNING"
+	AgyStatusIdle    = "CASCADE_RUN_STATUS_IDLE"
+)
+
+// Running reports whether agy says the conversation's agent is running an
+// execution; known is false when agy's status is missing or one cccp does
+// not know.
+func (c AgyConversation) Running() (running, known bool) {
+	switch c.Status {
+	case AgyStatusRunning:
+		return true, true
+	case AgyStatusIdle:
+		return false, true
+	}
+	return false, false
 }
 
 // AgyExecution is how an agy conversation's latest execution (the agent's

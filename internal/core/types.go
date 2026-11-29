@@ -109,8 +109,10 @@ type Session struct {
 	// task's or subagent's report, not by the user (Claude Code: the
 	// transcript's turn origin; agy: model.AgyAutoTurn).
 	AutoTurn bool `json:"auto_turn,omitempty"`
-	// BackgroundShell: the turn is over but a background shell command the
-	// session started still runs (Claude Code's registry status "shell").
+	// BackgroundShell: the turn is over but background work the session
+	// started still runs: a shell command (Claude Code's registry status
+	// "shell"), or for agy a background command or a subagent (agy's
+	// not_fully_idle).
 	BackgroundShell bool `json:"background_shell,omitempty"`
 	// RecentPrompts are the user's last typed prompts, oldest first (for the
 	// working title; not published).

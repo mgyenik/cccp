@@ -71,6 +71,7 @@ func TestDetailPriority(t *testing.T) {
 		{core.Session{LastPrompt: "fix\nthe bug"}, "› fix the bug"},
 		{core.Session{Group: core.GroupWorking, BackgroundShell: true, Summary: "Build running"}, "background shell · Build running"},
 		{core.Session{Group: core.GroupWorking, BackgroundShell: true, LastMessage: "Started it.\nI'll report back."}, "background shell · I'll report back."},
+		{core.Session{Agent: model.Agy, Group: core.GroupWorking, BackgroundShell: true, Summary: "Sweep running"}, "background work · Sweep running"},
 		{core.Session{Group: core.GroupYourTurn, BackgroundShell: true, Summary: "Try the dev server"}, "Try the dev server"},
 		{core.Session{Notes: []string{"no transcript found"}}, "no transcript found"},
 	}

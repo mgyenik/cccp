@@ -139,6 +139,9 @@ func Detail(s core.Session) string {
 		if text == "" {
 			text = LastLine(s.LastMessage)
 		}
+		if s.Agent == model.Agy {
+			return "background work · " + text
+		}
 		return "background shell · " + text
 	case s.Summary != "" && (s.Group == core.GroupYourTurn || s.Group == core.GroupNeedsYou):
 		return s.Summary

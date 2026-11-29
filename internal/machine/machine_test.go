@@ -448,6 +448,25 @@ func TestSplitVerdict(t *testing.T) {
 	}
 }
 
+// A reply that reasons before its status line: the line with the verdict
+// is the summary.
+func TestSummaryLine(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"Sweep running; nothing yet [wait]\n": {core.VerdictWait, "Sweep running; nothing yet"},
+		"The assistant's last message says it is waiting, so it is progress only.\n\nWaiting on the 3D windows [wait]": {
+			core.VerdictWait, "Waiting on the 3D windows"},
+		"Pick a package to start with\n[act]":           {core.VerdictAct, "Pick a package to start with"},
+		"Review the diff [act]\nSomething after it":     {core.VerdictAct, "Review the diff"},
+		"The assistant's message reports progress.\nOK": {"", "The assistant's message reports progress."},
+		"[wait]":                              {"", "[wait]"},
+		"A closed conversation's description": {"", "A closed conversation's description"},
+	} {
+		if v, s := summaryLine(in); v != want[0] || s != want[1] {
+			t.Errorf("%q → %q %q", in, v, s)
+		}
+	}
+}
+
 // done is a turn that ended at 9 s; auto: started by a background report.
 func done(auto bool, msg string) scene {
 	return scene{activity: model.Idle, since: 9, turnEnded: 9, message: msg, auto: auto, prompt: "dispatch the agents"}

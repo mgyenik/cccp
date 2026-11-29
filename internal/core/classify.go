@@ -192,7 +192,13 @@ func (c *computation) build(b *builder) (Session, bool) {
 	default:
 		mergeActivity(&s, hs, r, m.claude)
 		s.BackgroundShell = r != nil && r.BackgroundShell() && s.Activity == model.Idle
-		c.agyTurnOverWithoutHook(&s, hs, m)
+		if b.agent == model.Agy {
+			conv, ok := c.obs.AgyConversations[b.sid]
+			if ok {
+				c.agyTurnOverWithoutHook(&s, hs, m, conv)
+			}
+			s.BackgroundShell = ok && conv.NotFullyIdle && s.Activity == model.Idle
+		}
 	}
 	if hs != nil {
 		s.LastEventAt = hs.LastEventAt
@@ -347,33 +353,42 @@ func mergeActivity(s *Session, h *model.HookState, r *model.RegistryEntry, cm mo
 }
 
 // AgySettle is how long an agy session's hooks must have been quiet before
-// agy's own record of an ended execution ends a turn the hooks did not. It
-// covers the moment a new prompt's first hook has arrived and its
-// transcript step has not yet been written.
+// agy's own status (idle) ends a turn the hooks did not, and how often a
+// turn the hooks call working is checked again while they stay quiet.
 const AgySettle = 10 * time.Second
 
 // agyTurnOverWithoutHook ends an agy turn the hooks still call working when
-// agy's database says its latest execution has ended and the transcript has
-// no step after that execution's last. agy runs no hook when the user
-// interrupts (docs/agy-hooks.md), and a background task finishing after
-// the turn fires a PostToolUse that reads as work. It is not a completion:
-// an interrupt means the user was there, and a finished turn's completion
-// came with its Stop.
-func (c *computation) agyTurnOverWithoutHook(s *Session, hs *model.HookState, m meta) {
-	if hs == nil || s.Activity != model.Working || !m.hasAgy { // hasAgy: an agy session
+// agy says the conversation is idle (conversation_summaries.status). agy
+// runs no hook when the user interrupts (docs/agy-hooks.md), and a
+// background task finishing after the turn fires a PostToolUse that reads
+// as work. It is not a completion: an interrupt means the user was there,
+// and a finished turn's completion came with its Stop.
+//
+// agy's status, not the transcript, says whether an execution runs: an
+// execution's first step can be missing from the transcript while its first
+// model call runs (a 56 s one ended such a turn after 10 s, when this was
+// decided from the transcript and agy's record of ended executions).
+func (c *computation) agyTurnOverWithoutHook(s *Session, hs *model.HookState, m meta, conv model.AgyConversation) {
+	if hs == nil || s.Activity != model.Working {
 		return
 	}
-	ex := m.agyExec
-	if !ex.Known || ex.LastStep < m.agy.LastStepIndex {
-		return // a later step: a new execution is running
+	running, known := conv.Running()
+	if !known {
+		return
 	}
 	if settled := hs.LastEventAt.Add(AgySettle); c.now.Before(settled) {
 		s.RecheckAt = settled
 		return
 	}
+	if running {
+		// Quiet hooks and no event to come if the user interrupts: look
+		// again.
+		s.RecheckAt = c.now.Add(AgySettle)
+		return
+	}
 	s.Activity, s.ActivitySince = model.Idle, maxTime(hs.LastEventAt, m.agy.LastStepAt)
 	s.Tool, s.ToolDetail, s.Question = "", "", ""
-	if ex.Reason == model.AgyUserCanceled {
+	if ex := m.agyExec; ex.Known && ex.Reason == model.AgyUserCanceled && ex.LastStep >= m.agy.LastStepIndex {
 		s.Notes = append(s.Notes, "interrupted")
 	}
 }

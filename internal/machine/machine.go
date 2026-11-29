@@ -600,7 +600,11 @@ func (m *Machine) summaryDone(in SummaryDone) []Effect {
 		mem := m.mem.Clone()
 		mem.Titles[key] = core.TitleRecord{Text: text, BasedOn: in.Basis, At: in.At}
 		m.setMem(mem, in.At)
-	} else if verdict, text := splitVerdict(firstLine(in.Text)); cleanSummary(text) != "" {
+	} else if verdict, text := summaryLine(in.Text); cleanSummary(text) != "" {
+		if verdict == "" && m.liveSession(in.Key) {
+			// It notifies as if it said act: keep what it said.
+			effs = append(effs, Log{Msg: fmt.Sprintf("summary for %s has no verdict: %.300q", in.Key, in.Text)})
+		}
 		text = cleanSummary(text)
 		mem := m.mem.Clone()
 		mem.Summaries[in.Key] = core.SummaryRecord{InputHash: in.Hash, Text: text, At: in.At, Verdict: verdict}
@@ -692,6 +696,53 @@ func cleanTitle(s string) string {
 		return ""
 	}
 	return s
+}
+
+// summaryLine is a summarizer reply's status line and its verdict: the
+// last line that ends with one ("[act]"/"[wait]"; on a line of its own,
+// it is the line before's), else the first line, with none. A reply can
+// reason first and give its line after (seen once from haiku: a sentence
+// about the assistant's message, then the line), and that first sentence,
+// with no verdict, notified as if it said act.
+func summaryLine(reply string) (verdict, text string) {
+	var lines []string
+	for _, l := range strings.Split(reply, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if v, t := splitVerdict(lines[i]); v != "" {
+			return v, t
+		}
+		if v := bareVerdict(lines[i]); v != "" && i > 0 {
+			if _, t := splitVerdict(lines[i-1]); t != "" {
+				return v, t
+			}
+		}
+	}
+	return "", firstLine(reply)
+}
+
+// bareVerdict is the verdict of a line that is only "[act]" or "[wait]".
+func bareVerdict(l string) string {
+	for _, v := range []string{core.VerdictAct, core.VerdictWait} {
+		if strings.EqualFold(strings.TrimSpace(l), "["+v+"]") {
+			return v
+		}
+	}
+	return ""
+}
+
+// liveSession: key is a live session's (its summary is a status line, with
+// a verdict).
+func (m *Machine) liveSession(key string) bool {
+	for _, s := range m.snap.Sessions {
+		if s.Key == key {
+			return s.Alive
+		}
+	}
+	return false
 }
 
 // splitVerdict takes a live summary's closing "[act]" or "[wait]" off its
