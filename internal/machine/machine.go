@@ -452,7 +452,7 @@ func (m *Machine) summaryComing(s core.Session, onBattery bool, now time.Time) b
 		return false
 	}
 	prof, ok := m.summaryProfile(s)
-	if !ok || !m.summariesAllowed(prof.Summaries, onBattery) {
+	if !ok || !m.summaryAllowed(s, prof.Summaries, onBattery) {
 		return false
 	}
 	_, hash := core.SummaryInput(s)
@@ -536,6 +536,21 @@ func (m *Machine) summariesAllowed(policy string, onBattery bool) bool {
 	return false
 }
 
+// summaryAllowed: s's summary may be made now. Under "ac" on battery that
+// is only the one a notification waits on: a turn end that is automatic or
+// left background work running (Session.Background), whose verdict decides
+// whether it notifies. Without it every such turn end notified on battery,
+// progress reports included.
+func (m *Machine) summaryAllowed(s core.Session, policy string, onBattery bool) bool {
+	if m.summariesAllowed(policy, onBattery) {
+		return true
+	}
+	if policy == "" {
+		policy = m.cfg.Summaries
+	}
+	return policy == "ac" && s.Alive && s.Group == core.GroupYourTurn && s.Background()
+}
+
 // summaries offers summary jobs: for sessions that need you, and for closed
 // conversations that just closed (wasAlive) or that the user asked about.
 func (m *Machine) summaries(snap core.Snapshot, wasAlive map[string]bool, now time.Time) []Effect {
@@ -556,7 +571,7 @@ func (m *Machine) summaries(snap core.Snapshot, wasAlive map[string]bool, now ti
 			continue
 		}
 		prof, ok := m.summaryProfile(s)
-		if !ok || !m.summariesAllowed(prof.Summaries, snap.OnBattery) {
+		if !ok || !m.summaryAllowed(s, prof.Summaries, snap.OnBattery) {
 			continue // no known profile to run under, or not allowed
 		}
 		if rec, ok := m.mem.Summaries[s.Key]; ok && rec.InputHash == hash {

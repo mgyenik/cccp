@@ -19,7 +19,8 @@ type Config struct {
 	// NotifyCommand is the notifier argv; the title and body are appended.
 	NotifyCommand []string `toml:"notify_command"`
 
-	// Summaries: "off", "ac" (only on mains power) or "always".
+	// Summaries: "off", "ac" (on mains power; on battery only the verdict
+	// a notification waits on) or "always".
 	Summaries string `toml:"summaries"`
 	// SummaryModel is passed to `claude -p --model`.
 	SummaryModel string `toml:"summary_model"`

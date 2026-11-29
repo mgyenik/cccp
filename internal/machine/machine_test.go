@@ -535,6 +535,41 @@ func TestUsersTurnNotifiesAtOnceWithoutAStaleSummary(t *testing.T) {
 	}
 }
 
+// On battery under "ac", only the summaries a notification waits on are
+// made: an automatic turn's, not a turn the user started.
+func TestOnBatteryOnlyTheVerdictANotificationWaitsOnIsMade(t *testing.T) {
+	m := newMachine(summaryConfig("ac"))
+	working := scene{activity: model.Working, since: 5, battery: true}
+	m.Step(Observed{Obs: working.obs(), At: at(6)})
+	auto := done(true, "Benchmarks running; I will report when done.")
+	auto.battery = true
+	effs := m.Step(Observed{Obs: auto.obs(), At: at(10)})
+	ss := of[StartSummary](effs)
+	if len(of[Notify](effs)) != 0 || len(ss) != 1 {
+		t.Fatalf("automatic turn on battery: %v", effs)
+	}
+	effs = m.Step(SummaryDone{Key: ss[0].Key, Hash: ss[0].Hash, Text: "Benchmarks running [wait]", At: at(12)})
+	if len(of[Notify](effs)) != 0 {
+		t.Fatalf("a progress report notified: %v", effs)
+	}
+
+	m = newMachine(summaryConfig("ac"))
+	m.Step(Observed{Obs: working.obs(), At: at(6)})
+	users := done(false, "Done. Merge it?")
+	users.battery = true
+	effs = m.Step(Observed{Obs: users.obs(), At: at(10)})
+	if len(of[Notify](effs)) != 1 || len(of[StartSummary](effs)) != 0 {
+		t.Fatalf("the user's turn on battery: notifies at once, no summary: %v", effs)
+	}
+
+	m = newMachine(summaryConfig("off"))
+	m.Step(Observed{Obs: working.obs(), At: at(6)})
+	effs = m.Step(Observed{Obs: auto.obs(), At: at(10)})
+	if len(of[Notify](effs)) != 1 || len(of[StartSummary](effs)) != 0 {
+		t.Fatalf("summaries off: %v", effs)
+	}
+}
+
 // When no summary will come, an automatic turn notifies as any other.
 func TestAutomaticTurnFallsBackWhenNoSummaryComes(t *testing.T) {
 	auto := done(true, "Status update.")

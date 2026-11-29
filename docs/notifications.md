@@ -63,9 +63,15 @@ reached zero over two days of a busy session, even when the agent said
   `idle`); their reports are automatic turns.
 * A registry status cccp does not know never overrides the hooks' state
   (before `shell` was known, such sessions showed as UNKNOWN).
-* It notifies anyway when no verdict can come: summaries off or not allowed
-  (`summaries = "ac"` on battery), no message to summarise, the summary
-  failed, summaries paused, or no answer within 2 minutes.
+* It notifies anyway when no verdict can come: summaries off, no message
+  to summarise, the summary failed, summaries paused, or no answer within
+  2 minutes.
+* On battery, `summaries = "ac"` still makes the summaries such a
+  notification waits on (an automatic turn's, or one that left background
+  work running), and no others (2026-11-29: before, every such turn end
+  notified on battery, progress reports included; the laptop going on
+  battery at 02:59 turned an agy session's next "rebuilding and running
+  rungs 5, 3 and 6 now" into a notification).
 * A permission prompt or question during an automatic turn (NEEDS YOU)
   notifies at once.
 * A summary is shown only for the state it was written for (keyed by the

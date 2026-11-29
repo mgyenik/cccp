@@ -155,8 +155,7 @@ A turn that ends with a background shell still running (a build, a test
 run) is judged the same way and shows under WORKING as `background shell`
 until there is something for you; for agy, any background work (a command
 or a subagent), shown as `background work`.
-Without summaries (`summaries = "off"`, or on battery with `"ac"`) every
-turn end notifies. Details and measurements:
+Without summaries (`summaries = "off"`) every turn end notifies. Details and measurements:
 [docs/notifications.md](docs/notifications.md).
 
 "Whose terminal has focus" needs tmux's `focus-events`, and tmux asks a
@@ -191,7 +190,8 @@ quiet_after = "10s"            # unmanaged session: pending tool + quiet pane â†
 ```
 
 Summaries run `claude -p` with no tools, no settings and no session
-persistence. With `"ac"` they only run on mains power.
+persistence. With `"ac"` they run on mains power, and on battery only
+for a turn whose notification waits on its verdict.
 
 **Working titles.** Claude Code and agy title a conversation once, from its
 first prompts, so a session opened with "review the recent work and get up
