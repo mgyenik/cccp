@@ -58,7 +58,11 @@ reached zero over two days of a busy session, even when the agent said
   build it is waiting on, or a server it left running for the user. On
   `wait` it stays in WORKING, shown as `background shell · …`, also once
   you have looked at it (until 2026-11-30 a seen one fell to IDLE); on `act` it
-  is YOUR TURN and notifies. Claude Code's registry says so: status
+  is YOUR TURN and notifies. A turn that ends in front of you (its pane
+  visible) is never YOUR TURN, but its summary is made all the same: the
+  verdict still decides WORKING or IDLE (until 2026-11-30 summaries were
+  made only for NEEDS YOU and YOUR TURN, so such a session stayed IDLE
+  while its background shell ran). Claude Code's registry says so: status
   `shell` is idle at the prompt with a `local_bash` task unfinished
   (2.1.318). Background subagents do not change that status (it stays
   `idle`); their reports are automatic turns.
@@ -67,9 +71,10 @@ reached zero over two days of a busy session, even when the agent said
 * It notifies anyway when no verdict can come: summaries off, no message
   to summarise, the summary failed, summaries paused, or no answer within
   2 minutes.
-* On battery, `summaries = "ac"` still makes the summaries such a
-  notification waits on (an automatic turn's, or one that left background
-  work running), and no others (2026-11-29: before, every such turn end
+* On battery, `summaries = "ac"` still makes the summaries whose verdict
+  decides something (`Session.VerdictDecides`): a notification waiting on
+  it (an automatic turn's, or one that left background work running), or
+  a turn end with its background shell running, seen or not; no others (2026-11-29: before, every such turn end
   notified on battery, progress reports included; the laptop going on
   battery at 02:59 turned an agy session's next "rebuilding and running
   rungs 5, 3 and 6 now" into a notification).

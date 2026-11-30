@@ -537,10 +537,11 @@ func (m *Machine) summariesAllowed(policy string, onBattery bool) bool {
 }
 
 // summaryAllowed: s's summary may be made now. Under "ac" on battery that
-// is only the one a notification waits on: a turn end that is automatic or
-// left background work running (Session.Background), whose verdict decides
-// whether it notifies. Without it every such turn end notified on battery,
-// progress reports included.
+// is only one whose verdict decides what happens (Session.VerdictDecides):
+// whether a turn end that is automatic or left background work running
+// notifies, and whether one with its background shell running shows as
+// WORKING. Without it every such turn end notified on battery, progress
+// reports included.
 func (m *Machine) summaryAllowed(s core.Session, policy string, onBattery bool) bool {
 	if m.summariesAllowed(policy, onBattery) {
 		return true
@@ -548,16 +549,17 @@ func (m *Machine) summaryAllowed(s core.Session, policy string, onBattery bool) 
 	if policy == "" {
 		policy = m.cfg.Summaries
 	}
-	return policy == "ac" && s.Alive && s.Group == core.GroupYourTurn && s.Background()
+	return policy == "ac" && s.VerdictDecides()
 }
 
-// summaries offers summary jobs: for sessions that need you, and for closed
-// conversations that just closed (wasAlive) or that the user asked about.
+// summaries offers summary jobs: for sessions that need you or whose
+// verdict decides their state, and for closed conversations that just
+// closed (wasAlive) or that the user asked about.
 func (m *Machine) summaries(snap core.Snapshot, wasAlive map[string]bool, now time.Time) []Effect {
 	for _, s := range snap.Sessions {
 		var in, hash, prompt string
 		switch {
-		case s.Alive && s.NeedsAttention() && (s.LastMessage != "" || s.Question != ""):
+		case s.Alive && (s.NeedsAttention() || s.VerdictDecides()) && (s.LastMessage != "" || s.Question != ""):
 			in, hash = core.SummaryInput(s)
 			prompt = LiveSummaryPrompt
 		case s.Group == core.GroupClosed && (wasAlive[s.Key] || m.requested[s.Key]):

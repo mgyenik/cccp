@@ -867,6 +867,45 @@ func TestBackgroundShellTurn(t *testing.T) {
 	}
 }
 
+// A turn that ends in front of the user (its pane visible) while its own
+// background shell runs is never YOUR TURN, so it notifies no one; its
+// summary is still made, on battery too, because the verdict decides
+// whether it shows as WORKING or IDLE.
+func TestSeenBackgroundShellTurnGetsAVerdict(t *testing.T) {
+	for _, c := range []struct {
+		reply   string
+		group   core.Group
+		battery bool
+	}{
+		{"Benchmarks running in the background; will report when done [wait]", core.GroupWorking, false},
+		{"Benchmarks running in the background; will report when done [wait]", core.GroupWorking, true},
+		{"Dev server is up on :5173; try the new tool [act]", core.GroupIdle, false},
+	} {
+		m := newMachine(summaryConfig("ac"))
+		m.Step(Observed{Obs: scene{activity: model.Working, since: 5, visible: true, battery: c.battery}.obs(), At: at(6)})
+		sh := done(false, "Started the benchmarks in the background.")
+		sh.shell, sh.visible, sh.battery = true, true, c.battery
+		effs := m.Step(Observed{Obs: sh.obs(), At: at(10)})
+		ss := of[StartSummary](effs)
+		if s := session(t, published(t, effs)); !s.BackgroundShell || s.Group != core.GroupIdle || len(ss) != 1 {
+			t.Fatalf("%q battery=%v: seen, its summary is made: %+v %v", c.reply, c.battery, s, effs)
+		}
+		effs = m.Step(SummaryDone{Key: ss[0].Key, Hash: ss[0].Hash, Text: c.reply, At: at(12)})
+		if s := session(t, published(t, effs)); len(of[Notify](effs)) != 0 || s.Group != c.group {
+			t.Fatalf("%q battery=%v: group %s, %v", c.reply, c.battery, s.Group, effs)
+		}
+	}
+	// Without a background shell, a seen turn end has nothing for a
+	// verdict to decide: no summary.
+	m := newMachine(summaryConfig("ac"))
+	m.Step(Observed{Obs: scene{activity: model.Working, since: 5, visible: true}.obs(), At: at(6)})
+	plain := done(false, "Done.")
+	plain.visible = true
+	if ss := of[StartSummary](m.Step(Observed{Obs: plain.obs(), At: at(10)})); len(ss) != 0 {
+		t.Fatalf("seen, no background shell: %v", ss)
+	}
+}
+
 // starts are the StartSummary effects that are working titles.
 func titleJobs(effs []Effect) []StartSummary {
 	var out []StartSummary

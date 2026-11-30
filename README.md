@@ -191,7 +191,8 @@ quiet_after = "10s"            # unmanaged session: pending tool + quiet pane â†
 
 Summaries run `claude -p` with no tools, no settings and no session
 persistence. With `"ac"` they run on mains power, and on battery only
-for a turn whose notification waits on its verdict.
+for a turn whose verdict decides something: whether it notifies, or
+whether it shows as WORKING while its background shell runs.
 
 **Working titles.** Claude Code and agy title a conversation once, from its
 first prompts, so a session opened with "review the recent work and get up

@@ -181,6 +181,14 @@ func (s Session) DisplayTitle() string {
 // the user then is the summary's verdict (docs/notifications.md).
 func (s Session) Background() bool { return s.AutoTurn || s.BackgroundShell }
 
+// VerdictDecides reports whether the summary's verdict decides what happens
+// to the live session: an unseen turn end that may be waiting on background
+// work notifies only on "act", and a turn end with its background shell
+// still running, seen or not, shows as WORKING on "wait" (classify).
+func (s Session) VerdictDecides() bool {
+	return s.Alive && (s.BackgroundShell || (s.Group == GroupYourTurn && s.Background()))
+}
+
 // NeedsAttention: blocked on the user, or an unseen completion.
 func (s Session) NeedsAttention() bool {
 	return s.Group == GroupNeedsYou || s.Group == GroupYourTurn
