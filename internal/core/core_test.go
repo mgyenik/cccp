@@ -1330,6 +1330,17 @@ func TestBackgroundShell(t *testing.T) {
 			t.Errorf("verdict %q: %s, want %s", verdict, s.Group, want)
 		}
 	}
+	// Seen since (its pane focused): still WORKING on wait, IDLE otherwise.
+	seen := yourTurnObs(true)
+	seen.Registry = o.Registry
+	for verdict, want := range map[string]Group{VerdictWait: GroupWorking, VerdictAct: GroupIdle, "": GroupIdle} {
+		mem := NewMemory()
+		mem.Initialized = true
+		mem.Summaries["claude:s1"] = SummaryRecord{InputHash: hash, Text: "x", Verdict: verdict}
+		if s := find(t, func() Snapshot { s, _ := compute(seen, &mem, at(12)); return s }(), "claude:s1"); s.Group != want || s.Unseen {
+			t.Errorf("seen, verdict %q: %s (unseen %v), want %s", verdict, s.Group, s.Unseen, want)
+		}
+	}
 	// A newer hook says it is working again: no longer idle, not flagged.
 	o.Hooks[0].State.Activity, o.Hooks[0].State.ActivityAt = model.Working, at(13)
 	if s := find(t, func() Snapshot { s, _ := compute(o, nil, at(14)); return s }(), "claude:s1"); s.BackgroundShell {

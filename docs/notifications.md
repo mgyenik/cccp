@@ -56,7 +56,8 @@ reached zero over two days of a busy session, even when the agent said
 * A turn that ends while a background shell command it started still runs
   (`Session.BackgroundShell`) is judged the same way, because it may be a
   build it is waiting on, or a server it left running for the user. On
-  `wait` it stays in WORKING, shown as `background shell · …`; on `act` it
+  `wait` it stays in WORKING, shown as `background shell · …`, also once
+  you have looked at it (until 2026-11-30 a seen one fell to IDLE); on `act` it
   is YOUR TURN and notifies. Claude Code's registry says so: status
   `shell` is idle at the prompt with a `local_bash` task unfinished
   (2.1.318). Background subagents do not change that status (it stays

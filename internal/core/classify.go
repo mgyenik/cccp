@@ -276,8 +276,9 @@ func (c *computation) build(b *builder) (Session, bool) {
 		}
 	}
 	// A finished turn waiting on its own background shell, with nothing
-	// for the user yet, is still work in progress.
-	if s.Group == GroupYourTurn && s.BackgroundShell && s.SummaryVerdict == VerdictWait {
+	// for the user yet, is still work in progress, whether or not the user
+	// has looked at it since (seen, it would otherwise be IDLE or COLD).
+	if (s.Group == GroupYourTurn || s.Group == GroupIdle || s.Group == GroupCold) && s.BackgroundShell && s.SummaryVerdict == VerdictWait {
 		s.Group = GroupWorking
 	}
 	// A closed session is listed while its transcript exists; without one
